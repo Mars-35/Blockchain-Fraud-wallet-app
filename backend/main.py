@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 import csv
 import io
+import os
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, File, UploadFile
@@ -23,7 +24,17 @@ from database import WalletScan, get_db, init_db
 from feature_engineering import compute_features
 from model_loader import load_model, reload_model
 from models_user import User
-from schemas import ScanWalletRequest, ScanWalletResponse, ScanHistoryResponse, FlagScanRequest, BatchScanResponse
+from schemas import (
+    ScanWalletRequest,
+    ScanWalletResponse,
+    ScanHistoryResponse,
+    FlagScanRequest,
+    BatchScanResponse,
+    is_valid_wallet_address,
+)
+
+MAX_BATCH_BYTES = 2_000_000  # 2 MB
+MAX_BATCH_ROWS = 100
 
 
 app = FastAPI(title="AI-Powered Blockchain Wallet Fraud Detection API")
@@ -39,8 +50,11 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def disable_static_cache(request, call_next):
+async def security_and_cache_headers(request, call_next):
     response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     if request.url.path == "/" or request.url.path.endswith((".html", ".js", ".css")):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
         response.headers["Pragma"] = "no-cache"
@@ -105,7 +119,10 @@ async def scan_wallet(payload: ScanWalletRequest, db: DBSessionDep, current_user
         max_value=features.max_transaction_value,
         std_value=features.std_transaction_value,
         transaction_frequency=features.transaction_frequency,
+        active_time_span=features.active_time_span,
+        large_transaction_ratio=features.large_transaction_ratio,
         burst_activity=features.burst_transaction_activity,
+        incoming_outgoing_ratio=features.incoming_outgoing_ratio,
         xgboost_score=result["xgboost_score"],
         lightgbm_score=result["lightgbm_score"],
         fraud_probability=result["final_score"],
@@ -122,28 +139,42 @@ async def scan_wallet(payload: ScanWalletRequest, db: DBSessionDep, current_user
 
 @app.post("/scan-batch", response_model=BatchScanResponse)
 async def scan_batch(
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
     file: UploadFile = File(...),
-    db: DBSessionDep = None,
-    current_user: CurrentUserDep = None,
 ):
-    contents = await file.read()
-    decoded = contents.decode('utf-8')
+    contents = await file.read(MAX_BATCH_BYTES + 1)
+    if len(contents) > MAX_BATCH_BYTES:
+        raise HTTPException(status_code=400, detail="CSV file exceeds 2 MB limit.")
+    try:
+        decoded = contents.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded.")
+
     reader = csv.DictReader(io.StringIO(decoded))
-    
+    if not reader.fieldnames or "wallet_address" not in [f.strip() for f in reader.fieldnames]:
+        raise HTTPException(status_code=400, detail="CSV must include a 'wallet_address' column header.")
+
     results = []
     failed = []
     model = load_model()
-    
-    for row in reader:
+
+    for idx, row in enumerate(reader):
+        if idx >= MAX_BATCH_ROWS:
+            failed.append({"wallet": "(limit)", "error": f"Batch capped at {MAX_BATCH_ROWS} rows."})
+            break
         wallet = row.get("wallet_address")
         if not wallet:
             continue
         wallet = wallet.strip()
-            
-        blockchain = row.get("blockchain", "").strip().lower()
+
+        blockchain = (row.get("blockchain") or "").strip().lower()
         if not blockchain:
             blockchain = "ethereum" if wallet.startswith("0x") else "bitcoin"
-            
+        if blockchain not in ("ethereum", "bitcoin") or not is_valid_wallet_address(wallet, blockchain):
+            failed.append({"wallet": wallet, "error": f"Invalid {blockchain} wallet address format."})
+            continue
+
         try:
             features = await _fetch_and_engineer_features(wallet, blockchain)
             X = [
@@ -158,7 +189,7 @@ async def scan_batch(
                 float(features.incoming_outgoing_ratio),
             ]
             result = model.predict(X)
-            
+
             scan = WalletScan(
                 user_id=current_user.id,
                 wallet_address=wallet,
@@ -168,7 +199,10 @@ async def scan_batch(
                 max_value=features.max_transaction_value,
                 std_value=features.std_transaction_value,
                 transaction_frequency=features.transaction_frequency,
+                active_time_span=features.active_time_span,
+                large_transaction_ratio=features.large_transaction_ratio,
                 burst_activity=features.burst_transaction_activity,
+                incoming_outgoing_ratio=features.incoming_outgoing_ratio,
                 xgboost_score=result["xgboost_score"],
                 lightgbm_score=result["lightgbm_score"],
                 fraud_probability=result["final_score"],
@@ -179,7 +213,7 @@ async def scan_batch(
             db.add(scan)
             db.commit()
             db.refresh(scan)
-            
+
             res = ScanWalletResponse.model_validate(scan, from_attributes=True)
             results.append(res)
         except Exception as e:
@@ -226,7 +260,13 @@ def flag_scan(
 
 @app.post("/retrain")
 def retrain_model(current_user: CurrentUserDep):
-    # In production, require admin role here. 
+    allow_all = os.getenv("ALLOW_RETRAIN", "false").lower() == "true"
+    admin_emails = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
+    if not allow_all and current_user.email.lower() not in admin_emails:
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required to retrain models (set ALLOW_RETRAIN=true or ADMIN_EMAILS in backend/.env).",
+        )
     import train_model
     try:
         train_model.train_models()

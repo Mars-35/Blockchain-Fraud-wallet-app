@@ -2,7 +2,7 @@ import urllib.request
 import json
 
 def api_post(endpoint, data, token=None):
-    req = urllib.request.Request(f"http://localhost:8000{endpoint}",
+    req = urllib.request.Request(f"http://localhost:8001{endpoint}",
         data=json.dumps(data).encode(),
         headers={"Content-Type": "application/json"}
     )
@@ -15,7 +15,7 @@ def api_post(endpoint, data, token=None):
         return {"error": str(e)}
 
 def api_get(endpoint, token=None):
-    req = urllib.request.Request(f"http://localhost:8000{endpoint}")
+    req = urllib.request.Request(f"http://localhost:8001{endpoint}")
     if token:
         req.add_header("Authorization", f"Bearer {token}")
     try:

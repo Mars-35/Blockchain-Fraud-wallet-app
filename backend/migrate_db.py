@@ -13,6 +13,9 @@ def migrate():
 
     columns_to_add = [
         ("user_id", "INTEGER REFERENCES users(id)"),
+        ("active_time_span", "DOUBLE PRECISION NOT NULL DEFAULT 0.0" if engine.dialect.name == "postgresql" else "REAL NOT NULL DEFAULT 0.0"),
+        ("large_transaction_ratio", "DOUBLE PRECISION NOT NULL DEFAULT 0.0" if engine.dialect.name == "postgresql" else "REAL NOT NULL DEFAULT 0.0"),
+        ("incoming_outgoing_ratio", "DOUBLE PRECISION NOT NULL DEFAULT 0.0" if engine.dialect.name == "postgresql" else "REAL NOT NULL DEFAULT 0.0"),
         ("shap_data", "TEXT"),
         ("user_feedback", "INTEGER"),
     ]

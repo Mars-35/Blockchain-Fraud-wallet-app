@@ -1,12 +1,12 @@
 import time
 import httpx
 
-API_URL = "http://localhost:8000"
+API_URL = "http://localhost:8001"
 
 def get_token():
     res = httpx.post(
-        f"{API_URL}/token",
-        data={"username": "tester@test.com", "password": "password123"}
+        f"{API_URL}/auth/login",
+        json={"email": "tester@test.com", "password": "password123"}
     )
     if res.status_code == 200:
         return res.json().get("access_token")

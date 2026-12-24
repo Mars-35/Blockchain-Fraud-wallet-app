@@ -109,8 +109,18 @@ function updateStats(scan) {
   statBurst.textContent = scan.burst_activity.toFixed(2);
 }
 
+function esc(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 function riskPill(riskLevel) {
-  return `<span class="risk-pill risk-pill--${riskLevel}">${riskLevel}</span>`;
+  const safe = esc(riskLevel);
+  return `<span class="risk-pill risk-pill--${safe}">${safe}</span>`;
 }
 
 function shortenWallet(addr) {
@@ -157,7 +167,7 @@ function renderShap(shapJson) {
     html += `
       <div style="display: flex; flex-direction: column; gap: 8px;">
         <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-soft); font-weight: 500;">
-          <span style="letter-spacing: 0.02em;">${feature}</span>
+          <span style="letter-spacing: 0.02em;">${esc(feature)}</span>
           <span style="color: ${color}; font-weight: 700;">${isRisk ? '+' : ''}${impact.toFixed(3)}</span>
         </div>
         <div style="width: 100%; height: 6px; background: rgba(255,255,255,0.04); border-radius: 4px; overflow: hidden;">
@@ -174,8 +184,11 @@ function renderShap(shapJson) {
   }
 }
 
+let lastScans = [];
+
 function renderHistory(scans) {
-  if (!scans || scans.length === 0) {
+  lastScans = scans || [];
+  if (!lastScans.length) {
     historyBody.innerHTML = `
       <tr>
         <td colspan="7" class="empty-state" style="padding: 40px!important;">No scans yet. Run your first scan above.</td>
@@ -184,20 +197,20 @@ function renderHistory(scans) {
     return;
   }
 
-  historyBody.innerHTML = scans
+  historyBody.innerHTML = lastScans
     .map(
       (s) => `
-      <tr>
-        <td>${formatTimestamp(s.timestamp)}</td>
-        <td title="${s.wallet_address}">${shortenWallet(s.wallet_address)}</td>
+      <tr data-scan-id="${Number(s.scan_id)}" style="cursor:pointer;" title="Click to inspect scan details &amp; SHAP">
+        <td>${esc(formatTimestamp(s.timestamp))}</td>
+        <td title="${esc(s.wallet_address)}">${esc(shortenWallet(s.wallet_address))}</td>
         <td>${s.blockchain === "ethereum" ? "ETH" : "BTC"}</td>
-        <td>${s.transaction_count}</td>
-        <td>${(s.fraud_probability * 100).toFixed(1)}%</td>
+        <td>${Number(s.transaction_count)}</td>
+        <td>${(Number(s.fraud_probability) * 100).toFixed(1)}%</td>
         <td>${riskPill(s.risk_level)}</td>
         <td>
           ${s.user_feedback === null ? 
-            `<button onclick="window.submitFeedback(${s.scan_id}, 1)" style="padding:4px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:6px;cursor:pointer;margin-right:4px;" title="Flag as Fraud">🚩</button>
-             <button onclick="window.submitFeedback(${s.scan_id}, 0)" style="padding:4px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:6px;cursor:pointer;" title="Mark as Safe">✅</button>` : 
+            `<button onclick="event.stopPropagation(); window.submitFeedback(${Number(s.scan_id)}, 1)" style="padding:4px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:6px;cursor:pointer;margin-right:4px;" title="Flag as Fraud">🚩</button>
+             <button onclick="event.stopPropagation(); window.submitFeedback(${Number(s.scan_id)}, 0)" style="padding:4px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:6px;cursor:pointer;" title="Mark as Safe">✅</button>` : 
             (s.user_feedback === 1 ? '<span title="Confirmed Fraud">🚩</span>' : '<span title="Confirmed Safe">✅</span>')
           }
         </td>
@@ -206,6 +219,16 @@ function renderHistory(scans) {
     )
     .join("");
 }
+
+historyBody.addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-scan-id]");
+  if (!tr) return;
+  const scan = lastScans.find((s) => Number(s.scan_id) === Number(tr.dataset.scanId));
+  if (!scan) return;
+  updateGauge(scan.fraud_probability);
+  updateStats(scan);
+  renderShap(scan.shap_data);
+});
 
 window.submitFeedback = async function(scanId, feedbackVal) {
   try {

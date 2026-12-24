@@ -27,17 +27,6 @@
           </div>
         </div>
       </aside>
-<section class="grid">
-  <div class="card">
-    <h2>AI Risk Report</h2>
-    <div class="scan-form">
-      <label>Saved scan <select id="report-scan"></select></label>
-      <button id="report-btn" type="button" class="btn btn-primary" disabled>Write report</button>
-    </div>
-    <p id="report-output" style="white-space:pre-wrap;line-height:1.6;" aria-live="polite">Choose a scan to get a plain-English explanation.</p>
-    <button id="report-back-btn" type="button" class="btn btn-secondary hidden">← Back</button>
-  </div>
-</section>
       <main class="main">
         <header class="topbar">
           <div>
@@ -184,9 +173,22 @@
             </div>
           </div>
         </section>
+
+        <!-- AI Risk Report Section (RAG + LLM) -->
+        <section class="grid" id="report-section">
+          <div class="card">
+            <h2>AI Risk Report</h2>
+            <div class="scan-form" style="max-width: 560px;">
+              <label>Saved scan <select id="report-scan"></select></label>
+              <button id="report-btn" type="button" class="btn btn-primary" disabled>Write report</button>
+            </div>
+            <p id="report-output" style="white-space:pre-wrap;line-height:1.65;margin-top:14px;" aria-live="polite">Choose a scan to get a plain-English explanation.</p>
+            <button id="report-back-btn" type="button" class="btn btn-secondary hidden" style="margin-top:10px;">← Back</button>
+          </div>
+        </section>
       </main>
     </div>
 
-    <script type="module" src="app.js?v=8"></script>
+    <script type="module" src="app.js?v=9"></script>
   </body>
 </html>

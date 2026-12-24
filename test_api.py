@@ -2,7 +2,7 @@ import urllib.request
 import json
 
 def test():
-    req = urllib.request.Request("http://localhost:8000/auth/register",
+    req = urllib.request.Request("http://localhost:8001/auth/register",
         data=json.dumps({"username":"tester","email":"tester@test.com","password":"password123"}).encode(),
         headers={"Content-Type": "application/json"}
     )
@@ -12,7 +12,7 @@ def test():
     except Exception as e:
         print("Register Error:", str(e))
         
-    req2 = urllib.request.Request("http://localhost:8000/auth/login",
+    req2 = urllib.request.Request("http://localhost:8001/auth/login",
         data=json.dumps({"email":"tester@test.com","password":"password123"}).encode(),
         headers={"Content-Type": "application/json"}
     )

@@ -17,6 +17,9 @@ FraudGuard is a full-stack **ML + Explainable AI (SHAP) + GenAI RAG** platform f
 ### Analyst Dashboard (Scan, Risk Gauge, Stats & History)
 ![FraudGuard Dashboard](docs/screenshots/03-dashboard.png)
 
+### Explainable AI (SHAP Feature Attributions)
+![FraudGuard SHAP Analysis](docs/screenshots/04-shap-xai.png)
+
 ### Live AI Risk Report (SHAP + ChromaDB RAG + Cited Sources)
 ![FraudGuard AI Risk Report](docs/screenshots/05-ai-report.png)
 

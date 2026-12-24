@@ -7,7 +7,6 @@ import pandas as pd
 from lightgbm import LGBMClassifier
 from sklearn.metrics import (
     accuracy_score,
-    accuracy_score,
     confusion_matrix,
     f1_score,
     precision_score,

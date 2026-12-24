@@ -52,6 +52,9 @@ flowchart LR
 ### Analyst Dashboard (Scan, Risk Gauge, Stats & History)
 ![FraudGuard Dashboard](screenshots/03-dashboard.png)
 
+### Explainable AI (SHAP Feature Attributions)
+![FraudGuard SHAP Analysis](screenshots/04-shap-xai.png)
+
 ### Live AI Risk Report (SHAP + ChromaDB RAG + Cited Sources)
 ![FraudGuard AI Risk Report](screenshots/05-ai-report.png)
 
@@ -251,14 +254,14 @@ Transforms raw transaction lists into a fixed 9-element numeric vector `Transact
 
 | Finding | Exact Evidence in Code | Impact | Fix / Upgrade Path |
 | :--- | :--- | :--- | :--- |
-| **1. Active-learning SQL column mismatch *(real bug)*** | `train_model.py` selects `active_time_span`, `large_transaction_ratio`, and `incoming_outgoing_ratio` from `wallet_scans`, **but those 3 columns are missing from `WalletScan` in `database.py`**. | `/retrain` catches the SQL error, logs a warning, and ignores `user_feedback` rows instead of learning from them. | Add those 3 `Float` columns to `WalletScan` (default `0.0`), save them in `/scan-wallet` & `/scan-batch`, and run `migrate_db.py`. |
+| **1. Active-learning SQL column mismatch** *(fixed)* | Added `active_time_span`, `large_transaction_ratio`, and `incoming_outgoing_ratio` to `WalletScan`, `/scan-wallet`, `/scan-batch`, and `migrate_db.py` (migrated on live Neon PostgreSQL). | Now persists all 9 features for retraining. | Replace the tiny CSV with a real labeled dataset. |
 | **2. Tiny real seed dataset (synthetic expansion)** | `backend/data/wallet_dataset.csv` currently has only **2 real labeled rows** (`1` benign, `1` fraud). | `train_model.py` triggers its `60` benign + `40` fraud **synthetic generator** (`rng=42`), so model accuracy reflects synthetic separation, not real mainnet fraud benchmarks. | Replace with a real labeled dataset (e.g., **Elliptic Bitcoin Dataset** or verified **Etherscan phishing labels** / CryptoScamDB). |
-| **3. Address format validation** | `ScanWalletRequest` checks only `min_length=4, max_length=128` — relies on upstream Etherscan/BlockCypher to reject invalid addresses. | Random invalid strings waste an external API call before returning `400`. | Add strict regex/checksum validators (`^0x[a-fA-F0-9]{40}$` / EIP-55 for ETH; Base58/Bech32 `bc1...` for BTC). |
-| **4. `/retrain` authorization** | Comment in `main.py` notes: `# In production, require admin role here.` | Any logged-in user can currently trigger retraining. | Add an `is_admin` / `role` check on `User` before allowing `POST /retrain`. |
+| **3. Address format validation** *(fixed)* | Added regex `model_validator` in `schemas.py` (`ETH_ADDR_RE` / `BTC_ADDR_RE`) + batch row validation. | Invalid strings are rejected with `422` before hitting external APIs. | Optionally add EIP-55 checksum / Bech32 checksum verification. |
+| **4. `/retrain` authorization** *(fixed)* | Gated behind `ALLOW_RETRAIN=true` or `ADMIN_EMAILS` in `backend/.env` (defaults to `403`). | Random signed-up users cannot trigger model retraining. | Move admin flag to a DB role column when adding multi-role RBAC. |
 | **5. `BTC` tx value direction heuristic** | `data_collection.py` sums matching outputs first and falls back to inputs only if outputs equal `0`; `incoming_outgoing_ratio` compares `sender == wallet_address` using `inputs[0]`. | Complex multi-input Bitcoin UTXO transactions can distort value/direction features. | Compute net wallet delta (`sum(matching_outputs) - sum(matching_inputs)`) for accurate BTC flow features. |
-| **6. Tiny static RAG knowledge base** | `backend/knowledge/` has `4` concise markdown notes (including typo filename `brust.md`). | Retrieval always picks 3 of 4 notes regardless of query specificity. | Expand knowledge base with 20–50 curated typologies (mixers, peel chains, drainer contracts, bridge exploits, OFAC patterns) + hybrid reranking. |
+| **6. Tiny static RAG knowledge base** | `backend/knowledge/` has `4` concise markdown notes (typo `brust.md` renamed to `burst.md`). | Retrieval always picks 3 of 4 notes regardless of query specificity. | Expand knowledge base with 20–50 curated typologies (mixers, peel chains, drainer contracts, bridge exploits, OFAC patterns) + hybrid reranking. |
 | **7. Single-fold SHAP explainer** | `model_loader.py` runs `TreeExplainer` on `calibrated_classifiers_[0].estimator` only. | Explains 1 of the 3 CV fold models rather than averaging SHAP across all 3 folds. | Average `TreeExplainer` outputs across all 3 `calibrated_classifiers_`. |
-| **8. `dashboard.html` card placement** | The `AI Risk Report` `<section class="grid">` sits between `<aside class="sidebar">` and `<main class="main">` instead of inside `<main>`. | Renders as a tall middle column alongside the dashboard (visible in screenshot above), squeezing Transaction Stats & Scan History. | Move that `<section>` inside `<main class="main">` right below `xai-section` for a crisp full-width layout. |
+| **8. `dashboard.html` card placement** *(fixed)* | Moved `AI Risk Report` inside `<main class="main">` below `xai-section`, added clickable history rows populating Gauge/Stats/SHAP, and escaped all `innerHTML` values (`esc()`). | Full-width responsive layout + XSS protection. | — |
 
 ---
 
